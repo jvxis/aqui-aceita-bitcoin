@@ -256,7 +256,7 @@ FOOTER_LINKS = [
     {"label": "BR⚡LN Club", "url": brln_url()},
     {"label": "Guias do BR⚡LN", "url": brln_url("guias/")},
     {"label": "Ferramentas grátis", "url": brln_url("ferramentas/")},
-    {"label": "Faucet: primeiros sats", "url": brln_url("faucet/")},
+    {"label": "Lightning Address grátis", "url": brln_url("ferramentas/lightning-address-gratis/")},
     {"label": "BTC Map", "url": "https://btcmap.org/"},
     {"label": "Status dos serviços", "url": "https://uptime.br-ln.com/status/brln"},
 ]
@@ -1108,7 +1108,7 @@ def onde_aceita_context(code, places, recent_count=None):
         "city_page_min": CITY_PAGE_MIN,
         "recent_count": recent_count if recent_count is not None else sum(1 for place in places if place["recent"]),
         "synced_label": synced.strftime("%d/%m/%Y") if synced else None,
-        "faucet_url": brln_url("faucet/"),
+        "address_url": brln_url("ferramentas/lightning-address-gratis/"),
         "wallets_url": brln_url("guias/carteira-lightning/"),
         "node_step_url": url_for("serve_aprenda_artigo", slug="node-proprio"),
     }
@@ -1249,7 +1249,7 @@ def map_context(focus=None):
         "map_stats": data["stats"],
         "map_synced": data["synced_label"],
         "map_focus": focus or BRAZIL_BOUNDS,
-        "faucet_url": brln_url("faucet/"),
+        "address_url": brln_url("ferramentas/lightning-address-gratis/"),
         "wallets_url": brln_url("guias/carteira-lightning/"),
         "node_step_url": url_for("serve_aprenda_artigo", slug="node-proprio"),
     }

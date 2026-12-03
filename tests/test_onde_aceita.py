@@ -111,7 +111,7 @@ def test_state_page(onde, client):
     assert html.count('class="map-item"') == 13 and 'href="#lugar-1"' in html
     assert "colaboradores do OpenStreetMap" in html and "Atualizado em 04/11/2026" in html
     assert 'content="noindex,follow"' in html
-    assert "faucet/?origem=aceita" in html
+    assert "ferramentas/lightning-address-gratis/?origem=aceita" in html
 
 
 def test_city_page_and_redirects(onde, client):

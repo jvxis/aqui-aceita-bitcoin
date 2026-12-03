@@ -91,7 +91,8 @@ def test_marca_com_raio_e_links_com_origem(client):
     html = client.get("/").get_data(as_text=True)
     assert "BR⚡LN" in html
     assert "BRLN Club" not in html
-    assert "https://br-ln.com/faucet/?origem=aceita" in html
+    assert "https://br-ln.com/ferramentas/lightning-address-gratis/?origem=aceita" in html
+    assert "br-ln.com/faucet" not in html   # 03/12/2026: o faucet agora é só com conta e node
 
 
 def test_trilha_tem_navegacao_entre_passos(client):

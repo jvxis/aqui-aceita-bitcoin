@@ -33,9 +33,8 @@
     <li>
       <h2>Faça o primeiro teste com poucos sats</h2>
       <p>
-        Pegue sats grátis no <a href="{{ brln_url('faucet/') }}" target="_blank" rel="noopener">faucet do BR⚡LN</a>
-        (21 sats por dia para um endereço Lightning) ou peça para um amigo enviar um valor pequeno. Depois mande de
-        volta: o teste só está completo quando você recebeu e enviou.
+        Peça para um amigo enviar um valor pequeno para a sua carteira. Depois mande de volta: o teste só está
+        completo quando você recebeu e enviou.
       </p>
       <p class="muted-text">
         Para comprar os primeiros sats, há o
@@ -88,8 +87,8 @@
 
 {% block aside %}
   {{ related_card([
-    {"title": "Faucet do BR⚡LN", "text": "Sats grátis para o primeiro teste.", "url": brln_url("faucet/"), "external": True},
-    {"title": "Primeiros sats", "text": "Guia do faucet e de como receber os primeiros sats.", "url": brln_url("guias/faucet-lightning-primeiros-sats/"), "external": True},
+    {"title": "Lightning Address grátis", "text": "Um endereço para receber, sem cadastro, no pay.br-ln.com.", "url": brln_url("ferramentas/lightning-address-gratis/"), "external": True},
+    {"title": "Lightning Address", "text": "Guia do BR⚡LN: o que é e como receber por ela.", "url": brln_url("guias/lightning-address/"), "external": True},
     {"title": "Qual carteira Lightning usar", "text": "As opções, com prós e contras, no guia do BR⚡LN.", "url": brln_url("guias/carteira-lightning/"), "external": True},
   ]) }}
 {% endblock %}
