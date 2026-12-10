@@ -226,6 +226,10 @@ function initCadastroForm() {
       feedback.scrollIntoView({ behavior: "smooth", block: "start" });
       isSubmitting = false;
       form.removeAttribute("aria-busy");
+      // O captcha vale para um envio só: sem novo desafio, a próxima tentativa seria recusada.
+      if (window.turnstile && form.querySelector(".cf-turnstile")) {
+        window.turnstile.reset();
+      }
 
       if (submitButton) {
         submitButton.disabled = false;

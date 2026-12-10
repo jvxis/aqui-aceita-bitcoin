@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import sqlite3
 import stat
@@ -197,6 +198,75 @@ def test_token_com_outra_chave_e_recusado(client, app_module):
         {"form": "cadastro", "issued_at": int(time.time()) - 10}
     )
     assert post_cadastro(client, form_data(app_module, submission_token=falso)).status_code == 400
+
+
+# Turnstile (10/12/2026) ------------------------------------------------------
+
+
+@pytest.fixture
+def turnstile(app_module, monkeypatch):
+    """Liga o captcha e troca o Cloudflare por uma resposta escolhida no teste."""
+    monkeypatch.setitem(app_module.app.config, "TURNSTILE_SITE_KEY", "chave-do-site")
+    monkeypatch.setitem(app_module.app.config, "TURNSTILE_SECRET_KEY", "segredo-de-teste")
+    estado = {"resposta": {"success": True}, "pedidos": []}
+
+    class Resposta(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def urlopen(url, data=None, timeout=None):
+        estado["pedidos"].append((url, data, timeout))
+        if isinstance(estado["resposta"], Exception):
+            raise estado["resposta"]
+        return Resposta(json.dumps(estado["resposta"]).encode())
+
+    monkeypatch.setattr(app_module.urllib.request, "urlopen", urlopen)
+    return estado
+
+
+def test_sem_chaves_o_cadastro_segue_sem_captcha(client, app_module):
+    assert app_module.app.config["TURNSTILE_SECRET_KEY"] == ""
+    assert "cf-turnstile" not in client.get("/cadastro").get_data(as_text=True)
+    assert post_cadastro(client, form_data(app_module)).status_code == 200
+
+
+def test_com_chaves_a_pagina_mostra_o_captcha(client, turnstile):
+    html = client.get("/cadastro").get_data(as_text=True)
+    assert 'class="cf-turnstile" data-sitekey="chave-do-site"' in html
+    assert 'src="https://challenges.cloudflare.com/turnstile/v0/api.js"' in html
+    csp = client.get("/cadastro").headers["Content-Security-Policy"]
+    assert "script-src 'self' https://www.googletagmanager.com https://challenges.cloudflare.com" in csp
+    assert "frame-src https://btcmap.org https://challenges.cloudflare.com" in csp
+
+
+def test_captcha_ausente_ou_recusado_barra_o_cadastro(client, app_module, turnstile):
+    resposta = post_cadastro(client, form_data(app_module))
+    assert resposta.status_code == 400
+    assert "Recarregue a página" in resposta.get_json()["message"]
+    assert turnstile["pedidos"] == []  # sem token nem pergunta ao Cloudflare
+
+    turnstile["resposta"] = {"success": False, "error-codes": ["invalid-input-response"]}
+    assert post_cadastro(client, form_data(app_module, **{"cf-turnstile-response": "falso"})).status_code == 400
+
+    turnstile["resposta"] = OSError("fora do ar")
+    assert post_cadastro(client, form_data(app_module, **{"cf-turnstile-response": "x"})).status_code == 400
+
+    with sqlite3.connect(app_module.db_path()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM estabelecimentos").fetchone()[0] == 0
+        motivos = [r[0] for r in conn.execute("SELECT reason FROM submission_attempts")]
+    assert motivos.count("turnstile") == 3
+
+
+def test_captcha_valido_deixa_cadastrar(client, app_module, turnstile):
+    resposta = post_cadastro(client, form_data(app_module, **{"cf-turnstile-response": "token-bom"}))
+    assert resposta.status_code == 200
+    url, corpo, timeout = turnstile["pedidos"][0]
+    assert url == "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+    assert b"secret=segredo-de-teste" in corpo and b"response=token-bom" in corpo
+    assert timeout == app_module.TURNSTILE_TIMEOUT_SECONDS
 
 
 def test_honeypot_bloqueia(client, app_module):

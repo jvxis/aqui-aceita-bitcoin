@@ -1,6 +1,7 @@
 from collections import Counter
 from datetime import datetime, timedelta
 import functools
+import json
 import logging
 import os
 from pathlib import Path
@@ -8,6 +9,8 @@ import re
 import secrets
 import sqlite3
 import time
+import urllib.parse
+import urllib.request
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -82,6 +85,14 @@ app.config["SITE_URL"] = (os.getenv("SITE_URL") or "https://aceita-bitcoin.br-ln
 
 TRUSTED_PROXY_HOPS = int(os.getenv("TRUSTED_PROXY_HOPS") or 1)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=TRUSTED_PROXY_HOPS, x_proto=1, x_host=1)
+
+# Captcha do Cloudflare (Turnstile) no cadastro, desde 10/12/2026: no mesmo dia vieram duas rodadas de cadastros de
+# sondagem por curl, trocando de IP por VPN, e o token, o honeypot e o limite por IP não seguravam. Só vale com as
+# duas chaves no .env; sem elas o cadastro segue como antes.
+app.config["TURNSTILE_SITE_KEY"] = (os.getenv("TURNSTILE_SITE_KEY") or "").strip()
+app.config["TURNSTILE_SECRET_KEY"] = (os.getenv("TURNSTILE_SECRET_KEY") or "").strip()
+TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+TURNSTILE_TIMEOUT_SECONDS = 8
 
 # Páginas por estado e cidade com os comércios do BTC Map (btcmap_sync.py, 04/11/2026). O Jaime revisou
 # RS e SP e liberou os 27 estados e o Google no mesmo dia. ONDE_ACEITA_ESTADOS (siglas separadas por
@@ -497,12 +508,12 @@ GA_HOSTS = "https://*.google-analytics.com https://*.analytics.google.com https:
 CONTENT_SECURITY_POLICY = "; ".join(
     [
         "default-src 'self'",
-        "script-src 'self' https://www.googletagmanager.com",
+        "script-src 'self' https://www.googletagmanager.com https://challenges.cloudflare.com",
         "style-src 'self' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
         "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com",
         # Os quadros do mapa, do próprio OpenStreetMap (o CARTO passou a pedir chave em 2026).
         "img-src 'self' data: https://tile.openstreetmap.org " + GA_HOSTS,
-        "frame-src https://btcmap.org",
+        "frame-src https://btcmap.org https://challenges.cloudflare.com",
         "connect-src 'self' " + GA_HOSTS,
         "object-src 'none'",
         "base-uri 'self'",
@@ -818,6 +829,24 @@ def validate_submission_token(token):
         raise ValueError("Espere alguns segundos antes de enviar o cadastro.")
     if age_seconds > SUBMISSION_TOKEN_MAX_AGE_SECONDS:
         raise ValueError("O formulário expirou. Recarregue a página e tente novamente.")
+
+
+def turnstile_ok(token, client_ip):
+    """Confere o captcha no Cloudflare. Sem a chave secreta, não há captcha e passa; se o Cloudflare não
+    responder, recusa (o cadastro é moderado: quem é gente tenta de novo)."""
+    secret = app.config["TURNSTILE_SECRET_KEY"]
+    if not secret:
+        return True
+    if not token:
+        return False
+    body = urllib.parse.urlencode({"secret": secret, "response": token[:2048], "remoteip": client_ip}).encode()
+    try:
+        with urllib.request.urlopen(TURNSTILE_VERIFY_URL, data=body, timeout=TURNSTILE_TIMEOUT_SECONDS) as response:
+            result = json.loads(response.read().decode("utf-8") or "{}")
+    except (OSError, ValueError) as exc:
+        logger.warning("Turnstile sem resposta: %s", type(exc).__name__)
+        return False
+    return result.get("success") is True
 
 
 def get_client_ip():
@@ -1412,6 +1441,7 @@ def serve_cadastro():
         moderated=app.config["CADASTRO_MODERADO"],
         default_check_date=datetime.now().strftime("%Y-%m-%d"),
         submission_token=generate_submission_token(),
+        turnstile_site_key=app.config["TURNSTILE_SITE_KEY"],
     )
 
 
@@ -1719,6 +1749,10 @@ def cadastrar_estabelecimento():
     except ValueError as exc:
         log_submission_attempt(client_ip, True, "token")
         return jsonify({"success": False, "message": str(exc)}), 400
+
+    if not turnstile_ok(normalize_optional_text(data.get("cf-turnstile-response")), client_ip):
+        log_submission_attempt(client_ip, True, "turnstile")
+        return jsonify({"success": False, "message": "Não foi possível validar o envio. Recarregue a página e tente de novo."}), 400
 
     try:
         fields = read_submission(data)

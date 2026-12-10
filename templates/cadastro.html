@@ -98,6 +98,9 @@
           <textarea id="observacoes" name="observacoes" rows="5" maxlength="{{ field_limits.observacoes }}" placeholder="Horário, carteira usada, se precisa de visita da equipe, qualquer detalhe útil."></textarea>
         </label>
 
+        {% if turnstile_site_key %}
+        <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-language="pt-br"></div>
+        {% endif %}
         <div class="action-row">
           <button type="submit" class="btn btn-cta">Enviar cadastro</button>
           <a href="{{ url_for('serve_index', _anchor='mapa') }}" class="btn btn-secondary">Ver o mapa</a>
@@ -122,4 +125,10 @@
       </div>
     </aside>
   </section>
+{% endblock %}
+
+{% block extra_scripts %}
+  {% if turnstile_site_key %}
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  {% endif %}
 {% endblock %}
